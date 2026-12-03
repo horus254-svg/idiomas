@@ -335,14 +335,14 @@ kbd{font:inherit;font-size:.68rem;font-weight:800;opacity:.75;border:1px solid r
 </nav>
 
 <!-- Exercise session -->
-<div class="session" id="session" role="dialog" aria-modal="true">
+<div class="session" id="session" role="dialog" aria-modal="true" aria-label="Ejercicios">
   <div class="s-head"><button class="s-x" onclick="quitSession()" aria-label="Salir">✕</button><div class="s-bar"><i id="sBar" style="width:0"></i></div></div>
   <div class="s-body" id="sBody"></div>
-  <div class="s-foot" id="sFoot"><div class="s-foot-in" id="sFootIn"></div></div>
+  <div class="s-foot" id="sFoot"><div class="s-foot-in" id="sFootIn" aria-live="polite"></div></div>
 </div>
 
 <div class="overlay" id="sheetOv" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="langs.js"></script>
 <script>
@@ -376,13 +376,17 @@ function dayStr(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padS
 function today(){ return dayStr(new Date()); }
 function addDays(n){ const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return dayStr(d); }
 function cmp(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ''); }
+// Edit distance; swapping two neighbouring letters ("yuo" for "you") counts as one typo.
 function lev(a, b){
   const m = a.length, n = b.length; if(!m) return n; if(!n) return m;
-  let prev = Array.from({length: n + 1}, (_, j) => j);
+  let pp = null, prev = Array.from({length: n + 1}, (_, j) => j);
   for(let i = 1; i <= m; i++){
     const cur = [i];
-    for(let j = 1; j <= n; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : 1 + Math.min(prev[j], cur[j - 1], prev[j - 1]);
-    prev = cur;
+    for(let j = 1; j <= n; j++){
+      cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : 1 + Math.min(prev[j], cur[j - 1], prev[j - 1]);
+      if(pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+    }
+    pp = prev; prev = cur;
   }
   return prev[n];
 }
@@ -590,6 +594,8 @@ function renderReview(){
     <button class="card rowcard" onclick="startSpeak()" ${learned >= 4 && sp ? '' : 'disabled style="opacity:.6"'}><span class="rc-e">🎤</span><span class="rc-b"><span class="rc-t">Sesión de pronunciación</span><br><span class="rc-s">${sp ? 'Di en voz alta palabras que ya aprendiste' : speakUnavailableMsg()}</span></span></button>
     <button class="card rowcard" onclick="startListenDrill()" ${learned >= 4 ? '' : 'disabled style="opacity:.6"'}><span class="rc-e">👂</span><span class="rc-b"><span class="rc-t">Entrenar el oído</span><br><span class="rc-s">Escucha y escribe lo que oyes</span></span></button>
     <button class="card rowcard" onclick="startFav()" ${fav.size >= 2 ? '' : 'disabled style="opacity:.6"'}><span class="rc-e">⭐</span><span class="rc-b"><span class="rc-t">Mis favoritas</span><br><span class="rc-s">${fav.size >= 2 ? fav.size + ' palabras guardadas' : 'Toca ☆ en Palabras o tras una respuesta para guardarlas'}</span></span></button>
+    <button class="card rowcard" onclick="startPassive()" ${learned >= 4 && canListen() ? '' : 'disabled style="opacity:.6"'}><span class="rc-e">🚶</span><span class="rc-b"><span class="rc-t">Escucha manos libres</span><br><span class="rc-s">Tus palabras en audio, una tras otra: para el bus o una caminata</span></span></button>
+    <button class="card rowcard" onclick="openGrammarIndex()"><span class="rc-e">📘</span><span class="rc-b"><span class="rc-t">Notas de gramática</span><br><span class="rc-s">${UNITS.filter(u => u.note).length} notas cortas para entender cómo funciona el ${esc(CFG.nameLower)}</span></span><span class="pill">${UNITS.filter(u => u.note && path.notes[u.id]).length}/${UNITS.filter(u => u.note).length}</span></button>
     ${learned < 4 ? '<p class="muted" style="margin:4px 2px">Completa tu primera lección para desbloquear la práctica.</p>' : ''}`;
   renderActivity();
 }
@@ -670,15 +676,21 @@ function openLesson(pos){
     <div class="preview">${prev}${l.items.length > 5 ? `<div class="muted" style="justify-content:center">y ${l.items.length - 5} más…</div>` : ''}</div>
     <button class="btn primary block" onclick="closeSheet();startLesson(${pos})">${done ? '🔁 Practicar de nuevo' : '▶ Empezar lección'}</button>`);
 }
-function openNote(ui){
+function openNote(ui, fromIndex){
   const u = UNITS[ui]; if(!u.note) return;
   path.notes[u.id] = 1; saveAll();
-  openSheet(sheetHead('📘 ' + esc(u.note.title)) + `<div class="note" style="border:0;padding:0">${u.note.body}</div>
-    <button class="btn primary block" style="margin-top:18px" onclick="closeSheet()">Entendido</button>`);
+  openSheet(sheetHead('📘 ' + esc(u.note.title)) + `<p class="muted" style="margin:0 0 10px;font-size:.86rem">Unidad ${ui + 1}: ${esc(u.title)}</p><div class="note" style="border:0;padding:0">${u.note.body}</div>
+    <div class="btn-row" style="margin-top:18px">${fromIndex ? '<button class="btn" onclick="openGrammarIndex()">← Todas las notas</button>' : ''}<button class="btn primary" onclick="closeSheet();renderReview()">Entendido</button></div>`);
+}
+function openGrammarIndex(){
+  const rows = UNITS.map((u, ui) => !u.note ? '' : `<button class="opt" data-ui="${ui}"><b>${u.emoji} ${esc(u.note.title)}</b>${path.notes[u.id] ? ' <span class="pill ok">✓ leída</span>' : ''}<small>Unidad ${ui + 1}: ${esc(u.title)}</small></button>`).join('');
+  openSheet(sheetHead('📘 Notas de gramática') + `<p class="muted" style="margin:0 0 12px">Explicaciones cortas en español. Cada una aparece al empezar su unidad, pero puedes leerlas cuando quieras.</p><div class="goalopts">${rows}</div>`);
+  $('sheet').querySelectorAll('[data-ui]').forEach(b => b.onclick = () => openNote(+b.dataset.ui, true));
 }
 function openTestSheet(ui){
   const u = UNITS[ui];
-  openSheet(sheetHead('⏭ Saltar: ' + esc(u.title)) + `<p>¿Ya conoces este tema? Responde una prueba de <b>10 preguntas</b>. Si aciertas <b>8 o más</b>, la unidad queda completa y se abre la siguiente.</p>
+  const n = testSize(ui);
+  openSheet(sheetHead('⏭ Saltar: ' + esc(u.title)) + `<p>¿Ya conoces este tema? Responde una prueba de <b>${n} preguntas</b>. Si aciertas <b>${testPass(n)} o más</b>, la unidad queda completa y se abre la siguiente.</p>
     <p class="muted" style="font-size:.9rem">Las palabras de la unidad entran a tus repasos para confirmar que de verdad las sabes.</p>
     <button class="btn primary block" onclick="closeSheet();startTest(${ui})">Empezar prueba</button>`);
 }
@@ -961,11 +973,18 @@ function chooseType(id, pool, avoid){
   return opts.length ? pick(opts) : (available('reverse', id) && avoid !== 'reverse' ? 'reverse' : 'meaning');
 }
 // Distractors from the same unit first (harder, more relevant), then anywhere.
+// Words spelled the same with another meaning (watch = ver / reloj, perché = por qué / porque) or with the
+// same meaning (arancia / arancione = naranja) are never offered: they would be a second right answer.
 function distractors(id, field, n){
   const it = ITEMS[id], seen = new Set([cmp(it[field])]), out = [];
+  const tKey = cmp(it.t), esKey = cmp(it.es);
   const same = shuffle(Object.values(ITEMS).filter(x => x.u === it.u && x.id !== id));
   const rest = shuffle(Object.values(ITEMS).filter(x => x.u !== it.u));
-  for(const x of same.concat(rest)){ const k = cmp(x[field]); if(!k || seen.has(k)) continue; seen.add(k); out.push(x); if(out.length >= n) break; }
+  for(const x of same.concat(rest)){
+    const k = cmp(x[field]); if(!k || seen.has(k)) continue;
+    if(cmp(x.t) === tKey || cmp(x.es) === esKey) continue;
+    seen.add(k); out.push(x); if(out.length >= n) break;
+  }
   return out;
 }
 
@@ -1024,9 +1043,12 @@ function startListenDrill(){
   const ids = weakest(10); if(ids.length < 4){ toast('Completa una lección primero'); return; }
   newSession('cram', 'Entrenar el oído', shuffle(ids).map((id, k) => ({type: k % 2 ? 'listen' : 'dictation', id})));
 }
+// Unit test: up to 10 questions; pass with 80 %. (Small units have only 7 words: 6 of 7 passes.)
+function testSize(ui){ return Math.min(10, UNITS[ui].lessons.reduce((a, l) => a + l.items.length, 0)); }
+function testPass(n){ return Math.ceil(n * .8); }
 function startTest(ui){
-  const ids = shuffle(UNITS[ui].lessons.flatMap(l => l.items)).slice(0, 10);
-  newSession('test', 'Prueba: ' + UNITS[ui].title, ids.map(id => ({type: chooseType(id, ['meaning', 'reverse', 'listen']), id})), {unit: ui});
+  const ids = shuffle(UNITS[ui].lessons.flatMap(l => l.items)).slice(0, testSize(ui));
+  newSession('test', 'Prueba: ' + UNITS[ui].title, ids.map(id => ({type: chooseType(id, ['meaning', 'reverse', 'listen']), id})), {unit: ui, need: testPass(ids.length)});
 }
 
 /* ---------- step rendering ---------- */
@@ -1047,7 +1069,7 @@ function footContinue(label = 'Continuar'){
 }
 function footCheck(enabled, onCheck, extra = ''){
   $('sFoot').className = 's-foot';
-  $('sFootIn').innerHTML = `${extra}<button class="btn primary block" id="checkBtn" ${enabled ? '' : 'disabled'}>Comprobar</button>`;
+  $('sFootIn').innerHTML = `${extra}<button class="btn primary block" id="checkBtn" ${enabled ? '' : 'disabled'}>Comprobar <kbd>Enter</kbd></button>`;
   $('checkBtn').onclick = onCheck;
 }
 
@@ -1090,7 +1112,7 @@ function renderStep(){
         : `<div class="prompt">Escucha y elige el significado</div><div style="display:flex;justify-content:center;gap:14px;margin-bottom:18px"><button class="bigplay" id="pNorm" aria-label="Escuchar">🔊</button><button class="playbtn" id="pSlow" style="align-self:end" aria-label="Lento">🐢</button></div>`;
       body.innerHTML = retry + head + `<div class="opts">${opts.map((o, k) => `<button class="opt" data-k="${k}" ${o.id === st.id ? 'data-ok="1"' : ''}>${esc(o.es)}</button>`).join('')}</div>`;
       wireAudio(it, true);
-      body.querySelectorAll('.opt').forEach(b => b.onclick = () => mcAnswer(b, opts[+b.dataset.k].id === st.id));
+      body.querySelectorAll('.opt').forEach(b => b.onclick = () => mcAnswer(b, opts[+b.dataset.k].id === st.id, opts[+b.dataset.k]));
       $('sFoot').className = 's-foot'; $('sFootIn').innerHTML = '<div class="muted" style="text-align:center;font-size:.9rem">Toca la respuesta correcta</div>';
       break;
     }
@@ -1098,7 +1120,7 @@ function renderStep(){
       const ds = distractors(st.id, 't', 3), opts = shuffle([it].concat(ds));
       body.innerHTML = retry + `<div class="prompt">¿Cómo se dice?</div><div class="big"><div class="t" style="font-size:1.6rem">${esc(it.es)}</div></div>
         <div class="opts">${opts.map((o, k) => `<button class="opt" data-k="${k}" ${o.id === st.id ? 'data-ok="1"' : ''}><span class="${CFG.cjk ? 'cjk' : ''}" lang="${CFG.code}">${esc(o.t)}</span>${CFG.nonLatin ? `<small>${esc(o.r)}</small>` : ''}</button>`).join('')}</div>`;
-      body.querySelectorAll('.opt').forEach(b => b.onclick = () => mcAnswer(b, opts[+b.dataset.k].id === st.id));
+      body.querySelectorAll('.opt').forEach(b => b.onclick = () => mcAnswer(b, opts[+b.dataset.k].id === st.id, opts[+b.dataset.k]));
       $('sFoot').className = 's-foot'; $('sFootIn').innerHTML = '<div class="muted" style="text-align:center;font-size:.9rem">Toca la respuesta correcta</div>';
       break;
     }
@@ -1175,17 +1197,32 @@ function renderStep(){
   }
 }
 
-function mcAnswer(btn, ok){
+// chosen = the item behind the option the learner tapped. A wrong pick still teaches something:
+// say what that option really was.
+function mcAnswer(btn, ok, chosen){
   const all = $('sBody').querySelectorAll('.opt');
   all.forEach(b => { b.disabled = true; if(b.dataset.ok) b.classList.add('correct'); });
   if(!ok) btn.classList.add('wrong');
-  answer(ok);
+  const st = S.steps[S.i];
+  let note = null;
+  if(!ok && chosen){
+    note = st.type === 'reverse' ? `Elegiste «${chosen.t}», que significa «${chosen.es}».`
+                                 : `Elegiste «${chosen.es}», que se dice «${chosen.t}»${chosen.r && chosen.r !== chosen.t ? ' (' + chosen.r + ')' : ''}.`;
+  }
+  answer(ok, note);
 }
 function checkTyped(it, val){
   const v = cmp(val);
   const cands = [cmp(it.t)].concat(CFG.nonLatin ? [cmp(it.r)] : []);
+  // Another real word of the course (e.g. "yes" for "yet") is a different word, not a typo.
+  const otherWord = Object.values(ITEMS).some(x => x.id !== it.id && cmp(x.t) !== cmp(it.t) && (cmp(x.t) === v || (CFG.nonLatin && cmp(x.r) === v)));
   let ok = false, close = false;
-  for(const c of cands){ if(!c) continue; if(v === c){ ok = true; break; } if(lev(v, c) <= Math.max(1, Math.floor(c.length * .15))){ ok = true; close = true; } }
+  for(const c of cands){
+    if(!c) continue;
+    if(v === c){ ok = true; close = false; break; }
+    const tol = c.length <= 3 ? 0 : Math.max(1, Math.floor(c.length * .15));   // 1–3 letter words must be exact
+    if(!otherWord && lev(v, c) <= tol){ ok = true; close = true; }
+  }
   $('typeIn').disabled = true;
   answer(ok, close ? 'Casi perfecto, revisa la ortografía:' : null);
 }
@@ -1234,7 +1271,7 @@ function finishSession(){
   stopAudio(); stopRec();
   let passed = null;
   if(S.kind === 'test'){
-    passed = S.correct >= 8;
+    passed = S.correct >= S.need;
     if(passed){
       const u = UNITS[S.unit];
       u.lessons.forEach(l => { path.done[l.id] = 1; });
@@ -1256,7 +1293,7 @@ function finishSession(){
   let emo = '🎉', h = '¡Lección completada!', sub = '';
   if(S.kind === 'review'){ h = '¡Repaso completado!'; sub = 'Cada palabra volverá en el momento justo.'; }
   if(S.kind === 'cram'){ h = '¡Buen entrenamiento!'; }
-  if(S.kind === 'test'){ emo = passed ? '🏆' : '💪'; h = passed ? '¡Unidad superada!' : 'Casi…'; sub = passed ? 'Desbloqueaste la siguiente unidad.' : `Necesitabas 8 de 10. Lograste ${S.correct}. Te conviene hacer las lecciones de esta unidad.`; }
+  if(S.kind === 'test'){ emo = passed ? '🏆' : '💪'; h = passed ? '¡Unidad superada!' : 'Casi…'; sub = passed ? 'Desbloqueaste la siguiente unidad.' : `Necesitabas ${S.need} de ${S.steps.length}. Lograste ${S.correct}. Te conviene hacer las lecciones de esta unidad.`; }
   if(S.kind === 'lesson'){ const nx = currentPos(); sub = nx >= 0 ? 'Siguiente: ' + esc(LESSONS[nx].title) : '¡Terminaste todo el camino!'; }
   beep('end');
   renderBar(); $('sBar').style.width = '100%';
@@ -1274,6 +1311,7 @@ function finishSession(){
 }
 function closeSession(){
   if(DL){ DL.playing = false; DL.token = 0; DL = null; }
+  if(PV){ PV.playing = false; PV.token = 0; PV = null; }
   stopAudio(); stopRec();
   $('sFootIn').style.gridTemplateColumns = '';
   $('session').classList.remove('open'); document.body.style.overflow = '';
@@ -1377,6 +1415,87 @@ function endDialogue(){
 }
 
 /* =========================================================
+   Hands-free listening: word → Spanish → word again (slower) → pause to repeat.
+   Passive practice: it does not change review dates or the daily goal.
+   ========================================================= */
+let PV = null;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function spanishVoice(){
+  const l = voiceList.filter(v => /^es\b/i.test((v.lang || '').replace('_', '-')));
+  return l.find(v => /es-(419|AR|MX|US|CO|CL)/i.test((v.lang || '').replace('_', '-'))) || l[0] || null;
+}
+function spokenEs(s){ return String(s).replace(/\([^)]*\)/g, '').replace(/\s*\/\s*/g, ', ').replace(/\.\.\.|…/g, '').trim(); }
+async function startPassive(){
+  if(!canListen()){ toast('Necesitas una voz instalada o conexión a internet'); return; }
+  await ensureVoices();
+  let ids = dueIds().slice(0, 20);
+  if(ids.length < 20) ids = ids.concat(weakest(60).filter(id => !ids.includes(id))).slice(0, 20);
+  if(ids.length < 4){ toast('Completa una lección primero'); return; }
+  stopAudio(); stopRec();
+  PV = {ids: shuffle(ids), k: 0, playing: false, token: 0, es: spanishVoice()};
+  S = {kind: 'passive', steps: [], i: 0, answered: 0, finished: true};
+  $('session').classList.add('open'); document.body.style.overflow = 'hidden';
+  renderPassive(); playPassive();
+}
+function renderPassive(){
+  if(!PV) return;
+  const it = ITEMS[PV.ids[PV.k]];
+  $('sBar').style.width = Math.round(PV.k / PV.ids.length * 100) + '%';
+  $('sBody').innerHTML = `<div class="prompt" style="margin-bottom:4px">🚶 Escucha manos libres</div>
+    <p class="muted" style="margin:0 0 14px">Palabra ${PV.k + 1} de ${PV.ids.length}. Oyes la palabra, ${PV.es ? 'su traducción' : 'una pausa'} y otra vez más lenta: <b>repítela en voz alta</b> en el silencio.</p>
+    <div class="big" id="pvCard">${bigTarget(it, true, true)}</div>
+    ${PV.es ? '' : '<p class="muted" style="font-size:.84rem">No hay voz en español instalada: la traducción solo se muestra en pantalla.</p>'}
+    <p class="muted" style="font-size:.84rem">No cuenta para la meta ni cambia tus repasos: es práctica extra para el oído.</p>`;
+  passiveFoot();
+}
+function passiveFoot(){
+  if(!PV) return;
+  $('sFoot').className = 's-foot';
+  $('sFootIn').style.gridTemplateColumns = '1fr 2fr 1fr';
+  $('sFootIn').innerHTML = `<button class="btn" id="pvPrev" aria-label="Anterior" ${PV.k ? '' : 'disabled'}>⏮</button>
+    <button class="btn primary" id="pvToggle">${PV.playing ? '⏸ Pausa' : '▶ Seguir'}</button>
+    <button class="btn" id="pvNext" aria-label="Siguiente">⏭</button>`;
+  $('pvToggle').onclick = () => PV.playing ? pausePassive() : playPassive();
+  $('pvPrev').onclick = () => jumpPassive(-1);
+  $('pvNext').onclick = () => jumpPassive(1);
+}
+function pausePassive(){ if(!PV) return; PV.playing = false; PV.token = 0; stopAudio(); passiveFoot(); }
+function jumpPassive(d){
+  if(!PV) return;
+  const was = PV.playing; pausePassive();
+  PV.k = Math.max(0, PV.k + d);
+  if(PV.k >= PV.ids.length){ endPassive(); return; }
+  renderPassive(); if(was) playPassive();
+}
+async function playPassive(){
+  if(!PV) return;
+  const token = PV.token = Math.random(); PV.playing = true; passiveFoot();
+  const alive = () => PV && PV.token === token && PV.playing;
+  while(alive() && PV.k < PV.ids.length){
+    const it = ITEMS[PV.ids[PV.k]];
+    renderPassive();
+    await speak(it.t); if(!alive()) return;
+    await wait(900); if(!alive()) return;
+    if(PV.es){ await speak(spokenEs(it.es), {voice: PV.es, rate: 1}); if(!alive()) return; await wait(600); if(!alive()) return; }
+    await speak(it.t, {rate: Math.max(.5, rate - .2)}); if(!alive()) return;
+    await wait(Math.min(4000, 1800 + it.t.length * 60)); if(!alive()) return;   // time to repeat it out loud
+    PV.k++;
+  }
+  if(PV && PV.token === token && PV.k >= PV.ids.length) endPassive();
+}
+function endPassive(){
+  if(!PV) return;
+  const n = PV.ids.length; PV.playing = false; PV.token = 0; stopAudio(); beep('end');
+  $('sBar').style.width = '100%';
+  $('sBody').innerHTML = `<div class="end"><div class="emo">🎧</div><h2>¡Listo!</h2><p class="muted">Escuchaste ${n} palabras. Para fijarlas, haz un repaso activo de vez en cuando.</p></div>`;
+  $('sFoot').className = 's-foot';
+  $('sFootIn').style.gridTemplateColumns = '1fr 1fr';
+  $('sFootIn').innerHTML = `<button class="btn" id="pvAgain">🔁 Otra ronda</button><button class="btn primary" id="endBtn">Terminar</button>`;
+  $('pvAgain').onclick = () => { closeSession(); startPassive(); };
+  $('endBtn').onclick = closeSession;
+}
+
+/* =========================================================
    Settings
    ========================================================= */
 function initVoiceSettings(){ rate = parseFloat(getStr(K.rate)) || 0.85; }
@@ -1430,13 +1549,22 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Escape' && S && $('session').classList.contains('open')){ quitSession(); return; }
   if(!S || !$('session').classList.contains('open') || e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
-  if(e.key === 'Enter'){ const c = $('contBtn'); if(c && !typing){ e.preventDefault(); c.click(); } return; }
+  if(e.key === 'Enter'){
+    const c = $('contBtn') || $('checkBtn');
+    if(c && !c.disabled && !typing){ e.preventDefault(); c.click(); }
+    return;
+  }
   if(typing) return;
   // 1–4: choose an option · espacio: escuchar · L: escuchar lento
   if(/^[1-9]$/.test(e.key)){
     const o = $('sBody').querySelectorAll('.opt:not([disabled])')[+e.key - 1];
     if(o){ e.preventDefault(); o.click(); }
     return;
+  }
+  if(PV && $('pvToggle')){
+    if(e.key === ' '){ e.preventDefault(); $('pvToggle').click(); return; }
+    if(e.key === 'ArrowRight'){ e.preventDefault(); jumpPassive(1); return; }
+    if(e.key === 'ArrowLeft'){ e.preventDefault(); jumpPassive(-1); return; }
   }
   if(e.key === ' ' && $('pNorm')){ e.preventDefault(); $('pNorm').click(); return; }
   if((e.key === 'l' || e.key === 'L') && $('pSlow')){ e.preventDefault(); $('pSlow').click(); }

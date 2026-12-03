@@ -4,13 +4,15 @@ Cursos para aprender 9 idiomas desde el español: inglés, portugués, francés,
 
 ## Qué incluye
 
-- **793 palabras y frases por idioma** en 32 unidades con lecciones cortas, notas de gramática y un camino que se va desbloqueando (o «⏭ Saltar» con una prueba de 10 preguntas).
+- **793 palabras y frases por idioma** en 32 unidades con lecciones cortas, notas de gramática y un camino que se va desbloqueando (o «⏭ Saltar» con una prueba de hasta 10 preguntas, aprobando con el 80 %).
 - **10 diálogos por idioma** con dos voces, texto/traducción ocultables y preguntas de comprensión.
-- **Ejercicios variados**: elegir el significado, escuchar y elegir, del español al idioma, armar la frase, dictado y «dilo en voz alta» con el micrófono.
+- **📘 12 notas de gramática por idioma**, que aparecen al empezar su unidad y se pueden releer desde Repasar › Notas de gramática.
+- **Ejercicios variados**: elegir el significado, escuchar y elegir, del español al idioma, armar la frase, dictado y «dilo en voz alta» con el micrófono. Si eliges mal, te dice qué significa la opción que tocaste.
+- **🚶 Escucha manos libres**: tus palabras en audio, una tras otra (palabra → traducción → palabra lenta → pausa para repetir).
 - **🔁 Repaso espaciado**: cada palabra vuelve justo antes de que la olvides (1 → 3 → ×facilidad días); los fallos vuelven al día siguiente.
 - **🎯 Meta diaria** (10/20/30/50 ejercicios) con anillo de progreso, y **calendario de actividad** de las últimas 15 semanas con racha actual y mejor racha.
 - **★ Favoritas**: guarda palabras desde la lista o tras cualquier respuesta, fíltralas y practícalas aparte.
-- **Atajos de teclado** en computadora: `1`–`4` eligen opción, `Espacio` repite el audio, `L` lo repite lento, `Enter` continúa y `Esc` sale.
+- **Atajos de teclado** en computadora: `1`–`4` eligen opción, `Espacio` repite el audio, `L` lo repite lento, `Enter` comprueba o continúa, `Esc` sale; en manos libres, `Espacio` pausa y `←`/`→` cambian de palabra.
 - **💾 Copia de seguridad**: descarga y restaura todo tu progreso (todos los idiomas) desde la portada.
 - Modo oscuro, voz y velocidad ajustables, funciona sin conexión e instalable como app (PWA).
 
